@@ -5,9 +5,12 @@ on:
     - cron: "0 3 * * *"
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, craft-ai-native-integration]
     paths:
       - 'craft-ai/**'
+      - 'tool-engine/**'
+      - 'supabase/functions/craft-chat/**'
+      - 'tests/**'
       - '.github/workflows/sync-web-apps.yml'
 
 permissions:
@@ -20,8 +23,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
@@ -51,6 +54,11 @@ jobs:
           set -euo pipefail
           node --check craft-ai/app.js
           node --check craft-ai/sw.js
+          node --check craft-ai/native-runner.mjs
+          node --check craft-ai/design-worker.js
+          node --check craft-ai/native-tools.mjs
+          cmp craft-ai/native-tools.mjs supabase/functions/craft-chat/native-tools.mjs
+          node --test tests/craft-native-contracts.test.mjs
           node -e 'JSON.parse(require("fs").readFileSync("craft-ai/manifest.webmanifest"))'
           mkdir -p site/craft-ai
           cp -R craft-ai/. site/craft-ai/
@@ -63,6 +71,25 @@ jobs:
           run-id: 48642167589
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: site/craft-ai/engines/photocraft
+      - name: Build original DesignCraft browser adapter
+        if: github.event.repository.name == 'artcraft-web'
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/designcraft"
+          git -C "$RUNNER_TEMP/designcraft" fetch --depth=1 https://github.com/storytold/designcraft.git 1b1ef639461b73864cf7ba3652dd7112f5962762
+          git -C "$RUNNER_TEMP/designcraft" checkout --detach FETCH_HEAD
+          cp -R tool-engine/browser/designcraft "$RUNNER_TEMP/designcraft/apps/craft-design-browser"
+          rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown
+          dist="$GITHUB_WORKSPACE/site/craft-ai/engines/designcraft"
+          cd "$RUNNER_TEMP/designcraft"
+          cargo +1.95.0 build -p craft-design-browser --target wasm32-unknown-unknown --release
+          tool="$RUNNER_TEMP/design-wasm-bindgen"
+          mkdir -p "$tool"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz -o "$tool/bindgen.tar.gz"
+          echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  $tool/bindgen.tar.gz" | sha256sum --check
+          tar -xzf "$tool/bindgen.tar.gz" -C "$tool" --strip-components=1
+          "$tool/wasm-bindgen" --target web --out-dir "$dist" target/wasm32-unknown-unknown/release/craft_design_browser.wasm
+          cp LICENSE* "$dist/"
       - name: Validate complete site and size
         env:
           FAILED: ${{ steps.sync.outputs.failed }}
@@ -81,12 +108,39 @@ jobs:
             echo "::error::Site exceeds the 1 GB published Pages limit"
             exit 1
           fi
+      - name: Test thirteen native engines in Chromium
+        if: github.event.repository.name == 'artcraft-web'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/craft-test"
+          ln -s "$GITHUB_WORKSPACE/site" "$RUNNER_TEMP/craft-test/artcraft-web"
+          cp config/apps.json "$RUNNER_TEMP/craft-apps.json"
+          trap 'cp "$RUNNER_TEMP/craft-apps.json" config/apps.json' EXIT
+          cp config/office-apps.json config/apps.json
+          PAGES_URL="https://hmodydfp-lab.github.io/artcraft-office/" node scripts/sync.mjs --dest "$RUNNER_TEMP/craft-test/artcraft-office"
+          python3 -m venv "$RUNNER_TEMP/craft-venv"
+          source "$RUNNER_TEMP/craft-venv/bin/activate"
+          pip install playwright==1.56.0 Pillow==11.3.0 reportlab==4.4.4 python-pptx==1.0.2
+          python -m playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg poppler-utils
+          python tests/craft-native-browser.py "$RUNNER_TEMP/craft-test" "$RUNNER_TEMP/craft-results"
+      - name: Preserve native test results
+        if: always() && github.event.repository.name == 'artcraft-web'
+        uses: actions/upload-artifact@v4
+        with:
+          name: craft-native-test-results
+          path: ${{ runner.temp }}/craft-results
+          if-no-files-found: ignore
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
           path: ./site
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
