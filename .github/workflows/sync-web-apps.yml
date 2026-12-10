@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: artcraft-pages
@@ -54,6 +55,14 @@ jobs:
           mkdir -p site/craft-ai
           cp -R craft-ai/. site/craft-ai/
           node -e 'const fs=require("fs");const p="site/index.html";fs.writeFileSync(p,fs.readFileSync(p,"utf8").replace("</header>", "<p><a href=\"./craft-ai/\">Open Craft AI</a></p></header>"));'
+      - name: Include verified PhotoCraft browser engine
+        if: github.event.repository.name == 'artcraft-web'
+        uses: actions/download-artifact@v4
+        with:
+          name: photocraft-browser-verified
+          run-id: 48642167589
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: site/craft-ai/engines/photocraft
       - name: Validate complete site and size
         env:
           FAILED: ${{ steps.sync.outputs.failed }}
