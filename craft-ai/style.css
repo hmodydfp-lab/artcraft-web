@@ -5,3 +5,56 @@ body{background:var(--bg)}.app{background:var(--bg);max-width:none}header{height
 #loginForm{display:grid;gap:10px}#loginForm input{width:100%;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:13px;font:inherit;font-size:16px}#loginError{color:var(--text);font-size:13px;margin:0}button:disabled{opacity:.5;cursor:default}.assistantbubble,.userbubble{white-space:pre-wrap}
 
 #resetForm{display:grid;gap:10px}#resetForm input{width:100%;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:13px;font:inherit;font-size:16px}#resetError{font-size:13px;margin:0}
+
+/* Craft Warm Studio — approved minimal motion direction */
+:root{--bg:#F9F6F0;--card:#FFFDF9;--text:#332D28;--muted:#91877D;--line:#E4DBD0;--blue:#B9775E;--nav:#332D28;--navtext:#FFFDF9;--bubble:#F3DED0;--wave:#D4A38A;--wave2:#A3A68E}
+:root.dark{--bg:#191816;--card:#292622;--text:#EEE7DD;--muted:#B4A698;--line:#3C3731;--blue:#C88C70;--nav:#EEE7DD;--navtext:#191816;--bubble:#50382E;--wave:#754C3C;--wave2:#535B49}
+body{font-family:"IBM Plex Sans Arabic",-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg)}
+.app{isolation:isolate;position:relative;background:var(--bg);height:100dvh;max-width:none}
+.app::before,.app::after{content:"";position:absolute;z-index:-1;pointer-events:none;left:-35%;width:170%;height:42%;border-radius:45% 55% 60% 40% / 55% 45% 55% 45%;background:linear-gradient(160deg,transparent,var(--wave),transparent 85%);opacity:.12;transform:rotate(-10deg);animation:craft-wave 20s ease-in-out infinite alternate}
+.app::before{top:14%}.app::after{top:56%;background:linear-gradient(150deg,transparent,var(--wave2),transparent);opacity:.09;animation-duration:27s;animation-direction:alternate-reverse}
+@keyframes craft-wave{0%{transform:translate3d(-5%,0,0) rotate(-10deg) scale(1)}100%{transform:translate3d(7%,12%,0) rotate(5deg) scale(1.12)}}
+.app header{direction:ltr;height:calc(76px + env(safe-area-inset-top));background:transparent;justify-content:space-between;padding:env(safe-area-inset-top) clamp(20px,6vw,48px) 0;z-index:2}
+.app header .brand{font-family:Georgia,serif;font-weight:700;font-size:clamp(36px,9vw,48px);letter-spacing:-2px;line-height:1;color:var(--text);gap:0}
+.brand .brand-dot{color:var(--blue)}
+.app header .brand img,.app header .backbutton,.app header #theme{display:none}
+.app header .dots-menu{font-size:24px;letter-spacing:3px;min-width:44px;min-height:44px;border-radius:50%;background:transparent;color:var(--text);display:grid;place-items:center}
+.app header .dots-menu:hover{background:var(--line)}
+.body{background:transparent;position:relative;overflow:hidden}
+.app nav{display:none!important}
+#home .welcome,#home .agent,#home .topiclabel,#home .topics,#home .sectiontitle,#home #recent{display:none!important}
+.screen.active#home,.screen.active#chat{display:flex;flex-direction:column;padding:12px clamp(16px,4vw,32px) calc(12px + env(safe-area-inset-bottom));overflow:hidden}
+.screen.active#home{justify-content:flex-end}
+#chat .messages{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px 0 22px;gap:16px}
+#home .composer,#chat .composer{background:var(--card);padding:12px;border:1px solid var(--line);border-radius:26px;margin:0;flex-shrink:0;box-shadow:0 10px 30px #7045290b;transition:box-shadow .38s ease,border-color .3s ease,transform .38s cubic-bezier(.22,1,.36,1)}
+#home .composer:focus-within,#chat .composer:focus-within{border-color:var(--blue);box-shadow:0 12px 36px #A66F4C20;transform:translateY(-3px)}
+.writebox{background:transparent;border:0;padding:0;border-radius:0}
+#home textarea,#chat textarea{display:block;min-height:44px;height:44px;max-height:144px;resize:none;padding:8px 7px;font-size:16px;line-height:1.65;transition:height .32s cubic-bezier(.22,1,.36,1)}
+#home .composer:focus-within textarea,#chat .composer:focus-within textarea{min-height:84px}
+.controls{gap:8px;min-height:42px}
+.controls .circle{width:40px;height:40px;background:transparent;color:var(--muted);transition:transform .25s cubic-bezier(.22,1,.36,1),opacity .3s,color .25s,background .25s}
+.controls .circle svg{width:22px;height:22px}
+.controls .send{background:var(--blue);color:white;margin-inline-start:auto;opacity:.64}
+.composer:focus-within .controls .circle,.composer.has-content .controls .circle{opacity:1;color:var(--text)}
+.composer:focus-within .controls .send,.composer.has-content .controls .send{color:white;opacity:1}
+.controls .circle:active{transform:scale(.88)}
+.composer .focus-detail{max-height:0;opacity:0;overflow:hidden;transform:translateY(4px);font-size:11px;color:var(--muted);transition:max-height .32s ease,opacity .25s,transform .3s}
+.composer:focus-within .focus-detail,.composer.has-content .focus-detail{max-height:35px;opacity:1;transform:translateY(0);padding:3px 7px}
+.craft-caption{font-size:11px;text-align:center;color:var(--muted);margin:12px 0 2px;flex-shrink:0}
+.userbubble{align-self:flex-start;max-width:85%;background:var(--bubble);color:var(--text);border-radius:21px 21px 5px 21px;padding:12px 16px;font-size:15px;box-shadow:none}
+html[dir=ltr] .userbubble{border-radius:21px 21px 21px 5px}
+.assistantbubble{align-self:flex-end;max-width:96%;width:fit-content;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:15px 17px;box-shadow:0 5px 18px #40201006;font-size:15px}
+.message-enter{animation:craft-message .4s cubic-bezier(.22,1,.36,1) both}
+@keyframes craft-message{from{opacity:0;transform:translate3d(0,12px,0) scale(.97)}to{opacity:1;transform:none}}
+.note.pending{display:flex;align-items:center;gap:10px;align-self:flex-end;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:10px 14px;margin:0}
+.note.pending::before{content:"•••";color:var(--blue);font-size:18px;letter-spacing:3px;animation:craft-pulse 1.4s ease-in-out infinite}
+@keyframes craft-pulse{50%{opacity:.3;transform:translateY(-2px)}}
+dialog{border:1px solid var(--line);background:var(--card);box-shadow:0 -12px 50px #39251115}
+dialog[open]{animation:craft-menu .32s cubic-bezier(.22,1,.36,1)}
+@keyframes craft-menu{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+.option{background:var(--bg);border:1px solid var(--line)}.save{background:var(--blue);color:white}
+.file-preview button{background:var(--bg);color:var(--text);padding:5px 9px;border-radius:12px}
+.sicon,.sicon.green,.sicon.black,.sicon.gray{background:var(--bubble);color:var(--text)}
+.avatar,.agent-avatar{background:var(--bubble)}
+@media(min-width:700px){.app header{max-width:950px;width:100%;margin:auto}.screen.active#home,.screen.active#chat{max-width:850px}}
+@media(prefers-reduced-motion:reduce){.app::before,.app::after,.app *{animation:none!important;transition:none!important}}
