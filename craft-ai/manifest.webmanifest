@@ -14,5 +14,7 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
-  ]
+  ],
+  "lang": "ar",
+  "dir": "rtl"
 }
