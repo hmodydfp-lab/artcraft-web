@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'craft-ai/**'
+      - '.github/workflows/sync-web-apps.yml'
 
 permissions:
   contents: read
@@ -39,6 +44,16 @@ jobs:
       - name: Link companion site
         run: |
           node --input-type=module -e 'import fs from "node:fs"; const office=process.env.GITHUB_REPOSITORY.endsWith("/artcraft-office"); const link=office?"../artcraft-web/":"../artcraft-office/"; const label=office?"Design and media tools":"Office tools — PDF, Word, spreadsheets (separate site)"; const p="site/index.html"; fs.writeFileSync(p,fs.readFileSync(p,"utf8").replace("</footer>", "<p><a href=\""+link+"\">"+label+"</a></p></footer>"));'
+      - name: Package Craft AI web app
+        if: github.event.repository.name == 'artcraft-web'
+        run: |
+          set -euo pipefail
+          node --check craft-ai/app.js
+          node --check craft-ai/sw.js
+          node -e 'JSON.parse(require("fs").readFileSync("craft-ai/manifest.webmanifest"))'
+          mkdir -p site/craft-ai
+          cp -R craft-ai/. site/craft-ai/
+          node -e 'const fs=require("fs");const p="site/index.html";fs.writeFileSync(p,fs.readFileSync(p,"utf8").replace("</header>", "<p><a href=\"./craft-ai/\">Open Craft AI</a></p></header>"));'
       - name: Validate complete site and size
         env:
           FAILED: ${{ steps.sync.outputs.failed }}
