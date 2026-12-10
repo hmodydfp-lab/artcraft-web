@@ -14,6 +14,7 @@ window.addEventListener('storage',e=>{if(e.key==='craft:session-v1'){session=sto
 document.addEventListener('visibilitychange',resumeSession);window.addEventListener('online',resumeSession);
 
 let selectedFile=null,previewURL=null;
+const nativeExtensions = /\.(svg|figcraft|fig|ecproj|docx|odt|rtf|txt|pptx|deckcraft|xlsx|ods|csv|mp4|png)$/i;
 const acceptedTypes=new Set(['image/jpeg','image/png','image/webp','application/pdf','audio/mpeg','audio/wav','audio/mp4','video/mp4','text/plain','text/csv']);
 function clearAttachment(){selectedFile=null;fileName='';if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;$('file').value='';renderAttachment()}
 function renderAttachment(){for(const id of ['homeForm','chatForm']){const form=$(id);let el=form.querySelector('.file-preview');if(!el){el=document.createElement('div');el.className='file-preview';el.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px;font-size:12px;overflow-wrap:anywhere';form.prepend(el)}el.replaceChildren();el.hidden=!selectedFile;el.style.display=selectedFile?'flex':'none';if(!selectedFile)continue;if(previewURL){const im=document.createElement('img');im.src=previewURL;im.alt='';im.style.cssText='width:44px;height:44px;object-fit:cover;border-radius:9px';el.append(im)}const name=document.createElement('span');name.textContent=selectedFile.name+' · '+(selectedFile.size/1024/1024).toFixed(2)+' MB';el.append(name);const remove=document.createElement('button');remove.type='button';remove.textContent=tr('Remove','إزالة');remove.disabled=busy;remove.onclick=clearAttachment;el.append(remove)}$('attachment').textContent=''}
@@ -25,10 +26,10 @@ const topics=[['pen','Design a logo','صمم لي شعارًا'],['image','Edit 
 function applyTheme(){document.documentElement.classList.toggle('dark',dark);$('darkSwitch').setAttribute('aria-checked',String(dark));$('theme').innerHTML=icon(dark?'sun':'moon');document.querySelector('meta[name="theme-color"]').content=dark?'#191816':'#F9F6F0';store.set('dark',dark)}
 function toggleTheme(){dark=!dark;applyTheme()}$('theme').onclick=toggleTheme;$('darkSwitch').onclick=toggleTheme;
 function toast(s){$('toast').textContent=s;$('toast').style.display='block';clearTimeout(timer);timer=setTimeout(()=>$('toast').style.display='none',2800)}
-function labels(){document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';document.querySelectorAll('[data-en]').forEach(e=>e.textContent=e.dataset[lang]);$('draft').placeholder=$('followup').placeholder=tr('What’s on your mind…','اكتب ما يدور في بالك…');$('languageLabel').textContent=tr('English','العربية');$('modelLabel').textContent=model+' · '+tr('Setup required','يتطلب التفعيل');$('accountButton').textContent=session?tr('Sign out','تسجيل الخروج'):tr('Sign in','تسجيل الدخول');$('agentLabel').textContent=tr('Talk to Craft','تحدث مع كرافت');$('topics').replaceChildren();topics.forEach(t=>{const b=document.createElement('button');b.className='topic';b.innerHTML=icon(t[0]);const s=document.createElement('span');s.textContent=t[lang==='ar'?2:1];b.append(s);b.onclick=()=>{$('draft').value=s.textContent;$('draft').focus()};$('topics').append(b)});show(screen)}
+function labels(){document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';document.querySelectorAll('[data-en]').forEach(e=>e.textContent=e.dataset[lang]);$('draft').placeholder=$('followup').placeholder=tr('What’s on your mind…','اكتب ما يدور في بالك…');$('languageLabel').textContent=tr('English','العربية');$('modelLabel').textContent=model+' · '+(session?tr('Signed in','تم تسجيل الدخول'):tr('Sign in required','يتطلب تسجيل الدخول'));$('accountButton').textContent=session?tr('Sign out','تسجيل الخروج'):tr('Sign in','تسجيل الدخول');$('agentLabel').textContent=tr('Talk to Craft','تحدث مع كرافت');$('topics').replaceChildren();topics.forEach(t=>{const b=document.createElement('button');b.className='topic';b.innerHTML=icon(t[0]);const s=document.createElement('span');s.textContent=t[lang==='ar'?2:1];b.append(s);b.onclick=()=>{$('draft').value=s.textContent;$('draft').focus()};$('topics').append(b)});show(screen)}
 function show(s){screen=s;$('backChat').hidden=s!=='chat';document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('active',e.id===s));$('title').textContent='craft';$('navHome').classList.toggle('active',s==='home');$('navSettings').classList.toggle('active',s==='settings');$('navChats').classList.toggle('selected',s==='history'||s==='chat');if(s==='history'||s==='home')renderHistory();if(s==='chat')renderChat()}
 function renderHistory(){for(const id of ['historyList','recent']){const el=$(id);el.replaceChildren();const list=id==='recent'?history.slice(0,2):history;if(!list.length){const p=document.createElement('p');p.className='note';p.textContent=tr('No conversations yet.','لا توجد محادثات بعد.');el.append(p)}list.forEach(c=>{const b=document.createElement('button');b.className='chatname';b.innerHTML=icon('chat');const s=document.createElement('span');s.textContent=c.messages[0]?.text||tr('New conversation','محادثة جديدة');b.append(s);b.onclick=()=>{current=c;show('chat')};el.append(b)})}}
-const photoResults=new Map();
+const fileResults=new Map();
 async function executePhoto(file,operation){
  if(file?.type!=='image/png'||operation!=='invert')throw Error('unsupported_operation');
  const input=await file.arrayBuffer();
@@ -41,23 +42,70 @@ async function executePhoto(file,operation){
   worker.postMessage({operation,input},[input]);
  });
 }
-function appendPhotoResult(b,m){
- if(!m.photoResult)return;
- const blob=photoResults.get(m.photoResult);
- if(!blob){const note=document.createElement('small');note.textContent=tr('Local preview expired after reload.','انتهت المعاينة المحلية بعد إعادة التحميل.');b.append(note);return}
- const url=URL.createObjectURL(blob),img=document.createElement('img');img.src=url;img.alt=tr('Edited image','الصورة المعدلة');img.style.cssText='display:block;max-width:100%;max-height:480px;border-radius:14px;margin-top:12px';img.onload=()=>URL.revokeObjectURL(url);img.onerror=()=>URL.revokeObjectURL(url);b.append(img);
- const save=document.createElement('button');save.type='button';save.className='option';save.textContent=tr('Download PNG','تحميل الصورة PNG');save.onclick=()=>{const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='craft-edited.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)};b.append(save);
+function appendFileResult(b, m) {
+ const id = m.fileResult || m.photoResult;
+ if (!id) return;
+ const result = fileResults.get(id);
+ if (!result) {
+  const note = document.createElement('small');
+  note.textContent = tr('File expired from this tab.', 'انتهت صلاحية الملف في هذه التبويبة.');
+  b.append(note);
+  return;
+ }
+ const {blob, name} = result;
+ const save = document.createElement('button');
+ save.type = 'button';
+ save.className = 'option';
+ save.textContent = tr('Download ', 'تحميل ') + name;
+ save.onclick = () => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+ };
+ if (blob.type === 'image/png') {
+  const img = document.createElement('img');
+  const url = URL.createObjectURL(blob);
+  img.src = url;
+  img.alt = name;
+  img.style.cssText = 'display:block;max-width:100%;max-height:480px;border-radius:14px;margin-top:12px';
+  img.onload = img.onerror = () => URL.revokeObjectURL(url);
+  b.append(img);
+ }
+ b.append(save);
 }
-function renderChat(){const el=$('messages');el.replaceChildren();if(!current)return;for(const m of current.messages){const b=document.createElement('div');b.className=(m.role==='user'?'userbubble':'assistantbubble')+(m===current.messages.at(-1)&&m===lastAnimated?' message-enter':'');if(m.role==='assistant'&&!m.error)renderMarkdown(b,m.text);else b.textContent=m.text;if(m.attachmentName){const a=document.createElement('div');a.style.cssText='font-size:12px;opacity:.8';a.textContent='📎 '+m.attachmentName;b.append(a)}appendPhotoResult(b,m);el.append(b)}el.scrollTop=el.scrollHeight}
+function renderChat(){const el=$('messages');el.replaceChildren();if(!current)return;for(const m of current.messages){const b=document.createElement('div');b.className=(m.role==='user'?'userbubble':'assistantbubble')+(m===current.messages.at(-1)&&m===lastAnimated?' message-enter':'');if(m.role==='assistant'&&!m.error)renderMarkdown(b,m.text);else b.textContent=m.text;if(m.attachmentName){const a=document.createElement('div');a.style.cssText='font-size:12px;opacity:.8';a.textContent='📎 '+m.attachmentName;b.append(a)}appendFileResult(b,m);el.append(b)}el.scrollTop=el.scrollHeight}
 function newChat(){if(busy)return;current=null;clearAttachment();$('draft').value='';$('followup').value='';show('home');updateComposers()}
-async function submit(input){const value=$(input).value.trim()||(selectedFile?tr('Analyze this file','حلل هذا الملف'):'');if(busy||!value)return;const file=selectedFile;if(!session){account();return}if(model!=='Gemini'){toast(tr('This provider is not configured','هذا النموذج غير مهيأ بعد'));return}if(value.length>4000){toast(tr('Message exceeds 4000 characters','الرسالة تتجاوز 4000 حرف'));return}if(!current||screen==='home'){current={id:crypto.randomUUID(),messages:[]};history.unshift(current)}const chat=current;chat.messages.push({role:'user',text:value,...(file?{attachmentName:file.name}:{})});lastAnimated=chat.messages.at(-1);$(input).value='';$(input).blur();updateComposers();show('chat');busy=true;renderAttachment();document.querySelectorAll('.send').forEach(b=>b.disabled=true);const status=document.createElement('p');status.className='note pending';status.textContent=tr('Connecting…','جارٍ الاتصال…');$('messages').append(status);$('messages').scrollTop=$('messages').scrollHeight;try{const token=await accessToken();let attachment;if(file){status.textContent=tr('Uploading…','جارٍ رفع الملف…');attachment=await uploadFile(file,token,n=>status.textContent=tr('Uploading ','جارٍ الرفع ')+n+'%');status.textContent=tr('Analyzing file…','جارٍ تحليل الملف…');}const messages=chat.messages.slice(-20).filter(m=>!m.error).map(m=>({role:m.role,content:m.text.slice(0,4000)}));const data=await api('/functions/v1/craft-chat',{messages,...(attachment?{attachment}:{}),capabilities:file?.type==='image/png'?['photocraft.invert']:[]},token);if(data.toolCall){if(data.toolCall.name!=='photocraft_invert'||!file)throw Error('unsupported_operation');status.textContent=tr('PhotoCraft is processing locally…','PhotoCraft يعالج الصورة على جهازك…');const blob=await executePhoto(file,'invert');const id=crypto.randomUUID();photoResults.set(id,blob);if(photoResults.size>8)photoResults.delete(photoResults.keys().next().value);chat.messages.push({role:'assistant',text:tr('PhotoCraft successfully inverted the image colors.','تم عكس ألوان الصورة فعليًا بواسطة PhotoCraft.'),photoResult:id});lastAnimated=chat.messages.at(-1);clearAttachment();return}if(typeof data.text!=='string')throw Error('empty_response');chat.messages.push({role:'assistant',text:data.text});lastAnimated=chat.messages.at(-1);if(file)clearAttachment();}catch(e){const errors={photo_execution_failed:'تعذر تشغيل محرك PhotoCraft على جهازك.',photo_execution_timeout:'تجاوزت المعالجة الوقت المحدد.',unsupported_operation:'العملية غير مدعومة في المحرك الحالي.',upload_failed:'تعذر رفع الملف. تحقق من الاتصال.',invalid_attachment:'نوع الملف غير مدعوم.',attachment_unavailable:'تعذر قراءة المرفق.',attachment_too_large:'الملف أكبر من الحد المسموح.',owner_not_configured:'لم يتم تفعيل حساب المالك بعد.',provider_not_configured:'لم يتم إعداد مفتاح Gemini بعد.',quota_exceeded:'تم بلوغ حصة Gemini المجانية. حاول لاحقًا.',access_denied:'هذا الحساب غير مصرح له.',authentication_required:'سجل الدخول مجددًا.'};chat.messages.push({role:'assistant',text:lang==='ar'?(errors[e.message]||'تعذر الاتصال بالخادم. حاول مرة أخرى.'):'Request failed: '+(Object.keys(errors).includes(e.message)?e.message:'connection_error'),error:true})}finally{store.set('history',history);busy=false;renderAttachment();document.querySelectorAll('.send').forEach(b=>b.disabled=false);status.remove();if(current===chat&&screen==='chat')renderChat()}}
+async function submit(input){const value=$(input).value.trim()||(selectedFile?tr('Analyze this file','حلل هذا الملف'):'');if(busy||!value)return;const file=selectedFile;if(!session){account();return}if(model!=='Gemini'){toast(tr('This provider is not configured','هذا النموذج غير مهيأ بعد'));return}if(value.length>4000){toast(tr('Message exceeds 4000 characters','الرسالة تتجاوز 4000 حرف'));return}if(!current||screen==='home'){current={id:crypto.randomUUID(),messages:[]};history.unshift(current)}const chat=current;chat.messages.push({role:'user',text:value,...(file?{attachmentName:file.name}:{})});lastAnimated=chat.messages.at(-1);$(input).value='';$(input).blur();updateComposers();show('chat');busy=true;renderAttachment();document.querySelectorAll('.send').forEach(b=>b.disabled=true);const status=document.createElement('p');status.className='note pending';status.textContent=tr('Connecting…','جارٍ الاتصال…');$('messages').append(status);$('messages').scrollTop=$('messages').scrollHeight;try{const token=await accessToken();let attachment;if(file&&acceptedTypes.has(file.type)){status.textContent=tr('Uploading…','جارٍ رفع الملف…');attachment=await uploadFile(file,token,n=>status.textContent=tr('Uploading ','جارٍ الرفع ')+n+'%');status.textContent=tr('Analyzing file…','جارٍ تحليل الملف…');}const messages=chat.messages.filter(m=>!m.error).slice(-20).map(m=>({role:m.role,content:m.text.slice(0,4000)}));
+ while(messages.length>1 && new TextEncoder().encode(JSON.stringify(messages)).length>30000)messages.shift();const data=await api('/functions/v1/craft-chat',{
+ messages,
+ ...(attachment?{attachment}:{}),
+ ...(file?{filename:file.name}:{}),
+ nativeTools:1,
+ capabilities:file?.type==='image/png'?['photocraft.invert']:[],
+ },token);
+ if(data.toolCall){
+  status.textContent=tr('Processing on your device…','جارٍ تنفيذ المهمة على جهازك…');
+  const {runNative}=await import('./native-runner.mjs');
+  const result=await runNative(data.toolCall,file,executePhoto);
+  const id=crypto.randomUUID();
+  fileResults.set(id,result);
+  if(fileResults.size>8)fileResults.delete(fileResults.keys().next().value);
+  chat.messages.push({role:'assistant',text:tr(result.app+' created '+result.name,'أنشأ '+result.app+' الملف '+result.name),fileResult:id});
+  lastAnimated=chat.messages.at(-1);
+  clearAttachment();
+  return;
+ }
+ if(typeof data.text!=='string')throw Error('empty_response');chat.messages.push({role:'assistant',text:data.text});lastAnimated=chat.messages.at(-1);if(file)clearAttachment();}catch(e){if(e.status===401||e.message==='authentication_required'){saveSession(null);account()}const errors={native_timeout:'لم يُنهِ البرنامج المهمة ضمن المهلة.',native_output_invalid:'أعاد البرنامج ملفًا غير صالح.',native_import_failed:'تعذّر فتح الملف في البرنامج.',native_execution_failed:'تعذّر تنفيذ المهمة في البرنامج.',photo_execution_failed:'تعذر تشغيل محرك PhotoCraft على جهازك.',photo_execution_timeout:'تجاوزت المعالجة الوقت المحدد.',unsupported_operation:'العملية غير مدعومة في المحرك الحالي.',upload_failed:'تعذر رفع الملف. تحقق من الاتصال.',invalid_attachment:'نوع الملف غير مدعوم.',attachment_unavailable:'تعذر قراءة المرفق.',attachment_too_large:'الملف أكبر من الحد المسموح.',owner_not_configured:'لم يتم تفعيل حساب المالك بعد.',provider_not_configured:'لم يتم إعداد مفتاح Gemini بعد.',quota_exceeded:'تم بلوغ حصة Gemini المجانية. حاول لاحقًا.',access_denied:'هذا الحساب غير مصرح له.',authentication_required:'سجل الدخول مجددًا.'};chat.messages.push({role:'assistant',text:lang==='ar'?(errors[e.message]||'تعذر الاتصال بالخادم. حاول مرة أخرى.'):'Request failed: '+(Object.keys(errors).includes(e.message)?e.message:'connection_error'),error:true})}finally{store.set('history',history);busy=false;renderAttachment();document.querySelectorAll('.send').forEach(b=>b.disabled=false);status.remove();if(current===chat&&screen==='chat')renderChat()}}
 $('homeForm').onsubmit=e=>{e.preventDefault();submit('draft')};$('chatForm').onsubmit=e=>{e.preventDefault();submit('followup')};
 $('backChat').onclick=()=>show('home');$('navHome').onclick=()=>show('home');$('navChats').onclick=()=>show('history');$('navNew').onclick=newChat;$('start').onclick=newChat;$('navSettings').onclick=()=>show('settings');$('save').onclick=()=>toast(tr('Changes saved','تم حفظ التغييرات'));
 function sheet(title,options){$('sheetTitle').textContent=title;$('sheetOptions').replaceChildren();for(const o of options){const b=document.createElement(o.href?'a':'button');b.className='option';b.textContent=o.label;if(o.href){b.href=o.href}else{b.onclick=()=>{$('dialog').close();o.action()}}$('sheetOptions').append(b)}$('dialog').showModal()}
 $('closeSheet').onclick=()=>$('dialog').close();$('language').onclick=()=>sheet(tr('Language','اللغة'),[{label:'English',action:()=>{lang='en';store.set('lang',lang);labels()}},{label:'العربية',action:()=>{lang='ar';store.set('lang',lang);labels()}}]);
 function modelSheet(){sheet(tr('AI model — not connected','نموذج الذكاء — غير متصل'),['Gemini','HUMAIN M3'].map(m=>({label:m+(m===model?' ✓':''),action:()=>{model=m;store.set('model',m);labels()}})))}$('agent').onclick=modelSheet;$('modelSettings').onclick=modelSheet;
 $('tools').onclick=()=>sheet(tr('Tool libraries','مكتبات الأدوات'),[{label:tr('Design and media','التصميم والوسائط'),href:'../'},{label:tr('Office tools','الأدوات المكتبية'),href:'../../artcraft-office/'}]);
-$('attach').onclick=$('attachChat').onclick=()=>{if(!busy)$('file').click()};$('file').accept=[...acceptedTypes].join(',');$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;if(!acceptedTypes.has(f.type)||!f.size||f.size>6*1024*1024){$('file').value='';toast(tr('Choose a supported file up to 6 MB','اختر ملفًا مدعومًا لا يتجاوز 6 ميغابايت'));return}if(previewURL)URL.revokeObjectURL(previewURL);selectedFile=f;fileName=f.name;previewURL=f.type.startsWith('image/')?URL.createObjectURL(f):null;renderAttachment()};$('voice').onclick=()=>toast(tr('Voice input is not connected yet','الإدخال الصوتي غير متصل بعد'));
+$('attach').onclick=$('attachChat').onclick=()=>{if(!busy)$('file').click()};$('file').accept=[...acceptedTypes,'.svg','.figcraft','.fig','.ecproj','.docx','.odt','.rtf','.pptx','.deckcraft','.xlsx','.ods'].join(',');$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;if((!acceptedTypes.has(f.type)&&!nativeExtensions.test(f.name))||!f.size||f.size>6*1024*1024){$('file').value='';toast(tr('Choose a supported file up to 6 MB','اختر ملفًا مدعومًا لا يتجاوز 6 ميغابايت'));return}if(previewURL)URL.revokeObjectURL(previewURL);selectedFile=f;fileName=f.name;previewURL=f.type.startsWith('image/')?URL.createObjectURL(f):null;renderAttachment()};$('voice').onclick=()=>toast(tr('Voice input is not connected yet','الإدخال الصوتي غير متصل بعد'));
 let lastAnimated=null;
 const header=document.querySelector('header');const brand=header.querySelector('.brand');const dot=document.createElement('span');dot.className='brand-dot';dot.textContent='.';brand.append(dot);const menu=document.createElement('button');menu.type='button';menu.className='dots-menu';menu.textContent='•••';menu.setAttribute('aria-label','Menu / القائمة');header.append(menu);
 menu.onclick=()=>sheet(tr('Workspace','مساحة العمل'),[

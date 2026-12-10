@@ -51,6 +51,9 @@ jobs:
           set -euo pipefail
           node --check craft-ai/app.js
           node --check craft-ai/sw.js
+          node --check craft-ai/native-runner.mjs
+          node --check craft-ai/native-tools.mjs
+          cmp craft-ai/native-tools.mjs supabase/functions/craft-chat/native-tools.mjs
           node -e 'JSON.parse(require("fs").readFileSync("craft-ai/manifest.webmanifest"))'
           mkdir -p site/craft-ai
           cp -R craft-ai/. site/craft-ai/
