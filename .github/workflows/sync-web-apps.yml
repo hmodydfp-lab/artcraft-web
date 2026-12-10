@@ -25,12 +25,20 @@ jobs:
           node-version: "24"
       - name: Configure Pages
         uses: actions/configure-pages@v5
+      - name: Select site configuration
+        run: |
+          if [ "${GITHUB_REPOSITORY##*/}" = "artcraft-office" ]; then
+            cp config/office-apps.json config/apps.json
+          fi
       - name: Sync all releases
         id: sync
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PAGES_URL: ${{ vars.PAGES_URL || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
         run: node scripts/sync.mjs --dest ./site
+      - name: Link companion site
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; const office=process.env.GITHUB_REPOSITORY.endsWith("/artcraft-office"); const link=office?"../artcraft-web/":"../artcraft-office/"; const label=office?"Design and media tools":"Office tools — PDF, Word, spreadsheets (separate site)"; const p="site/index.html"; fs.writeFileSync(p,fs.readFileSync(p,"utf8").replace("</footer>", "<p><a href=\""+link+"\">"+label+"</a></p></footer>"));'
       - name: Validate complete site and size
         env:
           FAILED: ${{ steps.sync.outputs.failed }}
