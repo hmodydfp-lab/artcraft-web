@@ -1,0 +1,17 @@
+{
+  "org": "storytold",
+  "apps": [
+    {
+      "id": "pdfcraft",
+      "title": "PdfCraft"
+    },
+    {
+      "id": "wordcraft",
+      "title": "WordCraft"
+    },
+    {
+      "id": "gridcraft",
+      "title": "GridCraft"
+    }
+  ]
+}
