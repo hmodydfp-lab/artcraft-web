@@ -79,9 +79,28 @@ async def main():
             except Exception as e: results[op]={'status':'FAIL','error':repr(e)[:700],'browser_errors':logs[-5:]}
             finally: await page.close()
             print(op,results[op],flush=True)
+        page=await browser.new_page(service_workers='block')
+        try:
+            await page.goto('http://127.0.0.1:3020/artcraft-web/craft-ai/',wait_until='domcontentloaded')
+            result=await asyncio.wait_for(page.evaluate("""async () => {
+              const {runNative}=await import('./native-runner.mjs');
+              const out=await runNative({name:'wordcraft_pdf',args:{text:'القهوة السعودية\\nSaudi Coffee native test'}},null,()=>{throw Error('wrong_engine')});
+              const bytes=new Uint8Array(await out.blob.arrayBuffer());let binary='';
+              for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+              return btoa(binary);
+            }"""),135)
+            dest=out/'wordcraft-new-arabic.pdf';dest.write_bytes(base64.b64decode(result))
+            info=subprocess.check_output(['pdfinfo',str(dest)],text=True)
+            assert any(line.startswith('Pages:') and int(line.split(':')[1])>0 for line in info.splitlines())
+            extracted=subprocess.check_output(['pdftotext',str(dest),'-'],text=True)
+            assert 'Saudi Coffee native test' in extracted
+            results['wordcraft_new_text']={'status':'PASS','bytes':dest.stat().st_size}
+        except Exception as e: results['wordcraft_new_text']={'status':'FAIL','error':repr(e)[:700]}
+        finally: await page.close()
+        print('wordcraft_new_text',results['wordcraft_new_text'],flush=True)
         await browser.close()
     (out/'results.json').write_text(json.dumps(results,indent=2))
-    assert len(results)==13 and all(r['status']=='PASS' for r in results.values()), 'Native engine test failed'
+    assert len(results)==14 and all(r['status']=='PASS' for r in results.values()), 'Native engine test failed'
 server=subprocess.Popen([sys.executable,'-m','http.server','3020','--bind','127.0.0.1','--directory',str(root)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 try:
     import time, urllib.request
