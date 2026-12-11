@@ -12,3 +12,14 @@ assert.equal(out.readUInt32BE(16),1);assert.equal(out.readUInt32BE(20),1);
 const parts=[];for(let i=8;i+12<=out.length;){const n=out.readUInt32BE(i);if(out.toString('ascii',i+4,i+8)==='IDAT')parts.push(out.subarray(i+8,i+8+n));i+=12+n}
 const pixel=inflateSync(Buffer.concat(parts));assert.equal(out[24],8);assert.ok([2,6].includes(out[25]));assert.deepEqual([...pixel.subarray(1,4)],[255,255,255]);
 console.log('PhotoCraft original engine: black to white PNG verified');
+
+const { randomBytes } = require('node:crypto');
+const w=2048,h=2048,stride=w*3+1;
+const pixels=Buffer.alloc(stride*h);
+const random=randomBytes(w*h*3);
+for(let y=0;y<h;y++)random.copy(pixels,y*stride+1,y*w*3,(y+1)*w*3);
+const header=Buffer.from(ih);header.writeUInt32BE(w,0);header.writeUInt32BE(h,4);
+const large=Buffer.concat([signature,chunk('IHDR',header),chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))]);
+assert.ok(large.length>6*1024*1024 && w*h>4000000);
+const largeOut=Buffer.from(invert_png(large));assert.equal(largeOut.readUInt32BE(16),w);assert.equal(largeOut.readUInt32BE(20),h);
+console.log('PhotoCraft original engine: large PNG verified',large.length,largeOut.length);
