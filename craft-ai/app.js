@@ -41,7 +41,7 @@ function resultKey(id){return (session?.user?.id||'')+':'+id;}
 async function runServerNative(call,file,token){
  const meta=new TextEncoder().encode(JSON.stringify({call,...(file?{filename:file.name}:{})}));
  let binary='';for(const byte of meta)binary+=String.fromCharCode(byte);
- const response=await fetch('/craft-native/execute',{method:'POST',headers:{Authorization:'Bearer '+token,apikey:window.CRAFT_CONFIG.key,'Content-Type':'application/octet-stream','X-Craft-Job':btoa(binary)},body:file||new Blob([]),signal:AbortSignal.timeout(1200000)});
+ const response=await fetch('/craft-native/execute',{method:'POST',headers:{Authorization:'Bearer '+token,apikey:window.CRAFT_CONFIG.key,'Content-Type':file?'application/octet-stream':'application/json',...(file?{'X-Craft-Job':btoa(binary)}:{})},body:file||JSON.stringify({call}),signal:AbortSignal.timeout(1200000)});
  if(!response.ok){const data=await response.json().catch(()=>({}));const err=Error(data.error||'native_worker_unavailable');err.status=response.status;throw err}
  const name=response.headers.get('X-Craft-Filename'),app=response.headers.get('X-Craft-App'),type=response.headers.get('Content-Type');
  if(!name||!app||!['application/pdf','image/png','audio/wav'].includes(type))throw Error('native_output_invalid');
