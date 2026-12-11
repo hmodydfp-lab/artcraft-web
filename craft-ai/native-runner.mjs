@@ -1,5 +1,5 @@
-import { APPS } from './engine-discovery.js?v=20261211-2';
-import { nativeTools, validCall } from './native-tools.mjs?v=20261211-2';
+import { APPS } from './engine-discovery.js?v=server-2';
+import { nativeTools, validCall } from './native-tools.mjs?v=server-2';
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 100));
 async function until(read, deadline) {
@@ -19,7 +19,7 @@ async function encode(file) {
 }
 
 function decode(base64) {
-  if (typeof base64 !== 'string' || base64.length > 32 * 1024 * 1024) throw Error('native_output_invalid');
+  if (typeof base64 !== 'string' || base64.length > 90 * 1024 * 1024) throw Error('native_output_invalid');
   return Uint8Array.from(atob(base64), char => char.charCodeAt(0));
 }
 
@@ -34,7 +34,7 @@ export async function runNative(call, file, executePhoto) {
     let timer;
     try {
       const bytes = await new Promise((resolve, reject) => {
-        timer = setTimeout(() => reject(Error('native_timeout')), 120000);
+        timer = setTimeout(() => reject(Error('native_timeout')), 240000);
         worker.onerror = () => reject(Error('native_execution_failed'));
         worker.onmessage = ({ data }) => {
           if (data.error) return reject(Error(data.error));
@@ -83,7 +83,7 @@ export async function runNative(call, file, executePhoto) {
     if (expectedOutput && event.data?.type === id + ':save' && event.data.name === expectedOutput) output = event.data.bytes;
   };
   window.addEventListener('message', receive);
-  const deadline = Date.now() + 120000;
+  const deadline = Date.now() + 240000;
   let timer;
   frame.src = url.href;
   document.body.append(frame);
@@ -220,6 +220,6 @@ async function verifiedResult(app, name, bytes) {
   const valid = name.endsWith('.pdf') ? ascii.startsWith('%PDF-')
     : name.endsWith('.wav') ? ascii.startsWith('RIFF') && ascii.slice(8) === 'WAVE'
     : ascii.startsWith('\x89PNG\r\n\x1a\n');
-  if (!valid || blob.size > 24 * 1024 * 1024) throw Error('native_output_invalid');
+  if (!valid || blob.size > 64 * 1024 * 1024) throw Error('native_output_invalid');
   return { name, app, blob };
 }
