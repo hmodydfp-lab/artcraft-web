@@ -2,7 +2,7 @@
 const paths={home:'<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',chat:'<path d="M21 11.5a9 9 0 0 1-13 8L3 21l1.5-4.7A9 9 0 1 1 21 11.5Z"/><path d="M8 12h.1M12 12h.1M16 12h.1" stroke-width="3"/>',new:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>',settings:'<path d="m10 3-.5 3-2 1.2L4.6 6l-2 3.5L5 11v2l-2.4 1.5 2 3.5 2.9-1.2 2 1.2.5 3h4l.5-3 2-1.2 2.9 1.2 2-3.5L19 13v-2l2.4-1.5-2-3.5-2.9 1.2-2-1.2L14 3z"/><circle cx="12" cy="12" r="3"/>',plus:'<path d="M12 5v14M5 12h14"/>',mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/>',send:'<path d="m3 10 18-7-7 18-4-7zM10 14l11-11"/>',chevron:'<path d="m7 10 5 5 5-5"/>',moon:'<path d="M20.5 14A8.8 8.8 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',sparkle:'<path d="m12 2 2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7z"/>',file:'<path d="M5 3h9l5 5v13H5zM14 3v5h5M8 13h8M8 16h6"/>',image:'<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-6 4 4 3-3 5 5"/>',pen:'<path d="m14 4 6 6-9 9-7 1 1-7zM12 6l6 6"/>',chart:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 17v-4m5 4V7m5 10v-7"/>',globe:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',layers:'<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',shield:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8 12l3 3 5-6"/>'};
 const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[n]||paths.sparkle)+'</svg>';document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
 let dark=store.get('dark',matchMedia('(prefers-color-scheme: dark)').matches),lang=store.get('lang','ar'),history=store.get('history',[]),current=null,screen='home',fileName='',timer;
-const tr=(en,ar)=>lang==='ar'?ar:en;let session=store.get('session-v1',null),busy=false,refreshing=null;function saveSession(value){session=value;store.set('session-v1',value);$('accountButton').textContent=value?tr('Sign out','تسجيل الخروج'):tr('Sign in','تسجيل الدخول')}
+const tr=(en,ar)=>lang==='ar'?ar:en;let session=store.get('session-v1',null),busy=false,refreshing=null;function saveSession(value){if(session?.user?.id!==value?.user?.id&&typeof fileResults!=='undefined')fileResults.clear();session=value;store.set('session-v1',value);$('accountButton').textContent=value?tr('Sign out','تسجيل الخروج'):tr('Sign in','تسجيل الدخول')}
 async function api(path,body,token,method='POST'){const cfg=window.CRAFT_CONFIG;if(!cfg)throw Error('config_missing');const r=await fetch(cfg.url+path,{method,headers:{apikey:cfg.key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(55000)});const data=await r.json().catch(()=>({}));if(!r.ok){const err=Error(data.error_code||data.error||'request_failed');err.status=r.status;throw err}return data}
 function account(){const d=$('loginDialog');$('loginError').textContent='';if(!d.open)d.showModal()}
 $('accountButton').onclick=async()=>{if(!session){account();return}if(busy||refreshing)return;busy=true;try{const token=await accessToken();await api('/auth/v1/logout?scope=local',undefined,token);saveSession(null);toast(tr('Signed out','تم تسجيل الخروج'))}catch(e){if(e.status===401||e.status===403||!session){saveSession(null);toast(tr('Signed out','تم تسجيل الخروج'))}else toast(tr('Sign out failed. Try again.','تعذر تسجيل الخروج. حاول مجددًا.'))}finally{busy=false}};
@@ -30,6 +30,11 @@ function labels(){document.documentElement.lang=lang;document.documentElement.di
 function show(s){screen=s;$('backChat').hidden=s!=='chat';document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('active',e.id===s));$('title').textContent='craft';$('navHome').classList.toggle('active',s==='home');$('navSettings').classList.toggle('active',s==='settings');$('navChats').classList.toggle('selected',s==='history'||s==='chat');if(s==='history'||s==='home')renderHistory();if(s==='chat')renderChat()}
 function renderHistory(){for(const id of ['historyList','recent']){const el=$(id);el.replaceChildren();const list=id==='recent'?history.slice(0,2):history;if(!list.length){const p=document.createElement('p');p.className='note';p.textContent=tr('No conversations yet.','لا توجد محادثات بعد.');el.append(p)}list.forEach(c=>{const b=document.createElement('button');b.className='chatname';b.innerHTML=icon('chat');const s=document.createElement('span');s.textContent=c.messages[0]?.text||tr('New conversation','محادثة جديدة');b.append(s);b.onclick=()=>{current=c;show('chat')};el.append(b)})}}
 const fileResults=new Map();
+let resultDB;
+function openResultDB(){return resultDB??=(new Promise((resolve,reject)=>{const req=indexedDB.open('craft-native-results',1);req.onupgradeneeded=()=>req.result.createObjectStore('files');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('file_storage_unavailable'));})).catch(e=>{resultDB=null;throw e});}
+async function resultStorage(mode,id,value){const db=await openResultDB();return new Promise((resolve,reject)=>{const tx=db.transaction('files',mode),s=tx.objectStore('files');const req=mode==='readwrite'?s.put(value,id):s.get(id);tx.oncomplete=()=>resolve(req.result);tx.onerror=tx.onabort=()=>reject(Error('file_storage_unavailable'));});}
+function resultKey(id){return (session?.user?.id||'')+':'+id;}
+
 async function executePhoto(file,operation){
  if(file?.type!=='image/png'||operation!=='invert')throw Error('unsupported_operation');
  const input=await file.arrayBuffer();
@@ -44,13 +49,13 @@ async function executePhoto(file,operation){
 }
 function appendFileResult(b, m) {
  const id = m.fileResult || m.photoResult;
- if (!id) return;
+ if (!id || !session?.user?.id) return;
  const result = fileResults.get(id);
  if (!result) {
   const note = document.createElement('small');
-  note.textContent = tr('File expired from this tab.', 'انتهت صلاحية الملف في هذه التبويبة.');
-  b.append(note);
-  return;
+  note.textContent=tr('Loading saved file…','جارٍ استعادة الملف…');b.append(note);
+  const key=resultKey(id);if(!session?.user?.id){note.textContent=tr('Sign in to retrieve the file.','سجل الدخول لاستعادة الملف.');return;}
+  resultStorage('readonly',key).then(saved=>{if(!b.isConnected||key!==resultKey(id))return;if(!saved){note.textContent=tr('File is no longer available.','الملف غير متوفر.');return;}fileResults.set(id,saved);note.remove();appendFileResult(b,m);}).catch(()=>{note.textContent=tr('Unable to read saved file.','تعذر استعادة الملف المحفوظ.');});return;
  }
  const {blob, name} = result;
  const save = document.createElement('button');
@@ -62,7 +67,7 @@ function appendFileResult(b, m) {
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
-  link.click();
+  document.body.append(link);link.click();link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
  };
  if (blob.type === 'image/png') {
@@ -88,17 +93,18 @@ async function submit(input){const value=$(input).value.trim()||(selectedFile?tr
  },token);
  if(data.toolCall){
   status.textContent=tr('Processing on your device…','جارٍ تنفيذ المهمة على جهازك…');
-  const {runNative}=await import('./native-runner.mjs');
+  const {runNative}=await import('./native-runner.mjs').catch(()=>{throw Error('native_module_load_failed')});
   const result=await runNative(data.toolCall,file,executePhoto);
   const id=crypto.randomUUID();
   fileResults.set(id,result);
+  try{await resultStorage('readwrite',resultKey(id),result)}catch{toast(tr('File available for this session only','الملف متاح خلال الجلسة الحالية فقط'))}
   if(fileResults.size>8)fileResults.delete(fileResults.keys().next().value);
   chat.messages.push({role:'assistant',text:tr(result.app+' created '+result.name,'أنشأ '+result.app+' الملف '+result.name),fileResult:id});
   lastAnimated=chat.messages.at(-1);
   clearAttachment();
   return;
  }
- if(typeof data.text!=='string')throw Error('empty_response');chat.messages.push({role:'assistant',text:data.text});lastAnimated=chat.messages.at(-1);if(file)clearAttachment();}catch(e){if(e.status===401||e.message==='authentication_required'){saveSession(null);account()}const errors={native_timeout:'لم يُنهِ البرنامج المهمة ضمن المهلة.',native_output_invalid:'أعاد البرنامج ملفًا غير صالح.',native_import_failed:'تعذّر فتح الملف في البرنامج.',native_execution_failed:'تعذّر تنفيذ المهمة في البرنامج.',photo_execution_failed:'تعذر تشغيل محرك PhotoCraft على جهازك.',photo_execution_timeout:'تجاوزت المعالجة الوقت المحدد.',unsupported_operation:'العملية غير مدعومة في المحرك الحالي.',upload_failed:'تعذر رفع الملف. تحقق من الاتصال.',invalid_attachment:'نوع الملف غير مدعوم.',attachment_unavailable:'تعذر قراءة المرفق.',attachment_too_large:'الملف أكبر من الحد المسموح.',owner_not_configured:'لم يتم تفعيل حساب المالك بعد.',provider_not_configured:'لم يتم إعداد مفتاح Gemini بعد.',quota_exceeded:'تم بلوغ حصة Gemini المجانية. حاول لاحقًا.',access_denied:'هذا الحساب غير مصرح له.',authentication_required:'سجل الدخول مجددًا.'};chat.messages.push({role:'assistant',text:lang==='ar'?(errors[e.message]||'تعذر الاتصال بالخادم. حاول مرة أخرى.'):'Request failed: '+(Object.keys(errors).includes(e.message)?e.message:'connection_error'),error:true})}finally{store.set('history',history);busy=false;renderAttachment();document.querySelectorAll('.send').forEach(b=>b.disabled=false);status.remove();if(current===chat&&screen==='chat')renderChat()}}
+ if(typeof data.text!=='string')throw Error('empty_response');chat.messages.push({role:'assistant',text:data.text});lastAnimated=chat.messages.at(-1);if(file)clearAttachment();}catch(e){if(e.status===401||e.message==='authentication_required'){saveSession(null);account()}const errors={native_timeout:'لم يُنهِ البرنامج المهمة ضمن المهلة.',native_output_invalid:'أعاد البرنامج ملفًا غير صالح.',native_import_failed:'تعذّر فتح الملف في البرنامج.',native_execution_failed:'تعذّر تنفيذ المهمة في البرنامج.',photo_execution_failed:'تعذر تشغيل محرك PhotoCraft على جهازك.',photo_execution_timeout:'تجاوزت المعالجة الوقت المحدد.',unsupported_operation:'العملية غير مدعومة في المحرك الحالي.',upload_failed:'تعذر رفع الملف. تحقق من الاتصال.',invalid_attachment:'نوع الملف غير مدعوم.',attachment_unavailable:'تعذر قراءة المرفق.',attachment_too_large:'الملف أكبر من الحد المسموح.',owner_not_configured:'لم يتم تفعيل حساب المالك بعد.',provider_not_configured:'لم يتم إعداد مفتاح Gemini بعد.',quota_exceeded:'تم بلوغ حصة Gemini المجانية. حاول لاحقًا.',access_denied:'هذا الحساب غير مصرح له.',authentication_required:'سجل الدخول مجددًا.'};const raw=String(e.message||'unknown_error');const code=/^[a-zA-Z0-9_.-]{1,100}$/.test(raw)?raw:(e.name==='TimeoutError'?'request_timeout':e.name==='TypeError'?'network_or_runtime_error':'unexpected_error');const detail=code+(Number.isInteger(e.status)?' · HTTP '+e.status:'');chat.messages.push({role:'assistant',text:tr('Request failed','تعذر تنفيذ الطلب')+' — '+(lang==='ar'?(errors[code]||'راجع رمز الخطأ'):'')+' ['+detail+']',error:true})}finally{store.set('history',history);busy=false;renderAttachment();document.querySelectorAll('.send').forEach(b=>b.disabled=false);status.remove();if(current===chat&&screen==='chat')renderChat()}}
 $('homeForm').onsubmit=e=>{e.preventDefault();submit('draft')};$('chatForm').onsubmit=e=>{e.preventDefault();submit('followup')};
 $('backChat').onclick=()=>show('home');$('navHome').onclick=()=>show('home');$('navChats').onclick=()=>show('history');$('navNew').onclick=newChat;$('start').onclick=newChat;$('navSettings').onclick=()=>show('settings');$('save').onclick=()=>toast(tr('Changes saved','تم حفظ التغييرات'));
 function sheet(title,options){$('sheetTitle').textContent=title;$('sheetOptions').replaceChildren();for(const o of options){const b=document.createElement(o.href?'a':'button');b.className='option';b.textContent=o.label;if(o.href){b.href=o.href}else{b.onclick=()=>{$('dialog').close();o.action()}}$('sheetOptions').append(b)}$('dialog').showModal()}
