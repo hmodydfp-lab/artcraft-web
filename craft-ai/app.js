@@ -35,6 +35,15 @@ function openResultDB(){return resultDB??=(new Promise((resolve,reject)=>{const 
 async function resultStorage(mode,id,value){const db=await openResultDB();return new Promise((resolve,reject)=>{const tx=db.transaction('files',mode),s=tx.objectStore('files');const req=mode==='readwrite'?s.put(value,id):s.get(id);tx.oncomplete=()=>resolve(req.result);tx.onerror=tx.onabort=()=>reject(Error('file_storage_unavailable'));});}
 function resultKey(id){return (session?.user?.id||'')+':'+id;}
 
+async function runServerNative(call,file,token){
+ const body={call};
+ if(file){const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));body.filename=file.name;body.contents=btoa(binary)}
+ const response=await fetch('/craft-native/execute',{method:'POST',headers:{Authorization:'Bearer '+token,apikey:window.CRAFT_CONFIG.key,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(240000)});
+ if(!response.ok){const data=await response.json().catch(()=>({}));const err=Error(data.error||'native_worker_unavailable');err.status=response.status;throw err}
+ const name=response.headers.get('X-Craft-Filename'),app=response.headers.get('X-Craft-App'),type=response.headers.get('Content-Type');
+ if(!name||!app||!['application/pdf','image/png','audio/wav'].includes(type))throw Error('native_output_invalid');
+ const blob=await response.blob();if(!blob.size||blob.size>24*1024*1024)throw Error('native_output_invalid');return {name,app,blob};
+}
 async function executePhoto(file,operation){
  if(file?.type!=='image/png'||operation!=='invert')throw Error('unsupported_operation');
  const input=await file.arrayBuffer();
@@ -92,9 +101,11 @@ async function submit(input){const value=$(input).value.trim()||(selectedFile?tr
  capabilities:file?.type==='image/png'?['photocraft.invert']:[],
  },token);
  if(data.toolCall){
-  status.textContent=tr('Processing on your device…','جارٍ تنفيذ المهمة على جهازك…');
-  const {runNative}=await import('./native-runner.mjs?v=20261211-2').catch(error=>{console.warn('Craft native module import failed',error);throw Error('native_module_load_failed')});
-  const result=await runNative(data.toolCall,file,executePhoto);
+  const serverMode=location.hostname==='mazaji.duckdns.org';
+  status.textContent=serverMode?tr('Processing on the server…','جارٍ تنفيذ المهمة على السيرفر…'):tr('Processing on your device…','جارٍ تنفيذ المهمة على جهازك…');
+  let result;
+  if(serverMode){result=await runServerNative(data.toolCall,file,token)}
+  else{const {runNative}=await import('./native-runner.mjs?v=20261211-2').catch(error=>{console.warn('Craft native module import failed',error);throw Error('native_module_load_failed')});result=await runNative(data.toolCall,file,executePhoto);}
   const id=crypto.randomUUID();
   fileResults.set(id,result);
   try{await resultStorage('readwrite',resultKey(id),result)}catch{toast(tr('File available for this session only','الملف متاح خلال الجلسة الحالية فقط'))}
@@ -104,7 +115,7 @@ async function submit(input){const value=$(input).value.trim()||(selectedFile?tr
   clearAttachment();
   return;
  }
- if(typeof data.text!=='string')throw Error('empty_response');chat.messages.push({role:'assistant',text:data.text});lastAnimated=chat.messages.at(-1);if(file)clearAttachment();}catch(e){if(e.status===401||e.message==='authentication_required'){saveSession(null);account()}const errors={native_timeout:'لم يُنهِ البرنامج المهمة ضمن المهلة.',native_output_invalid:'أعاد البرنامج ملفًا غير صالح.',native_import_failed:'تعذّر فتح الملف في البرنامج.',native_execution_failed:'تعذّر تنفيذ المهمة في البرنامج.',photo_execution_failed:'تعذر تشغيل محرك PhotoCraft على جهازك.',photo_execution_timeout:'تجاوزت المعالجة الوقت المحدد.',unsupported_operation:'العملية غير مدعومة في المحرك الحالي.',upload_failed:'تعذر رفع الملف. تحقق من الاتصال.',invalid_attachment:'نوع الملف غير مدعوم.',attachment_unavailable:'تعذر قراءة المرفق.',attachment_too_large:'الملف أكبر من الحد المسموح.',owner_not_configured:'لم يتم تفعيل حساب المالك بعد.',provider_not_configured:'لم يتم إعداد مفتاح Gemini بعد.',quota_exceeded:'تم بلوغ حصة Gemini المجانية. حاول لاحقًا.',access_denied:'هذا الحساب غير مصرح له.',authentication_required:'سجل الدخول مجددًا.'};const raw=String(e.message||'unknown_error');const code=/^[a-zA-Z0-9_.-]{1,100}$/.test(raw)?raw:(e.name==='TimeoutError'?'request_timeout':e.name==='TypeError'?'network_or_runtime_error':'unexpected_error');const detail=code+(Number.isInteger(e.status)?' · HTTP '+e.status:'');chat.messages.push({role:'assistant',text:tr('Request failed','تعذر تنفيذ الطلب')+' — '+(lang==='ar'?(errors[code]||'راجع رمز الخطأ'):'')+' ['+detail+']',error:true})}finally{store.set('history',history);busy=false;renderAttachment();document.querySelectorAll('.send').forEach(b=>b.disabled=false);status.remove();if(current===chat&&screen==='chat')renderChat()}}
+ if(typeof data.text!=='string')throw Error('empty_response');chat.messages.push({role:'assistant',text:data.text});lastAnimated=chat.messages.at(-1);if(file)clearAttachment();}catch(e){if(e.status===401||e.message==='authentication_required'){saveSession(null);account()}const errors={native_worker_busy:'السيرفر ينفذ مهمة أخرى. حاول مجددًا بعد انتهائها.',native_worker_unavailable:'خدمة التنفيذ على السيرفر غير متاحة.',native_worker_failed:'تعطل عامل التنفيذ على السيرفر.',native_auth_unavailable:'تعذر التحقق من صلاحية تنفيذ المهمة.',native_timeout:'لم يُنهِ البرنامج المهمة ضمن المهلة.',native_output_invalid:'أعاد البرنامج ملفًا غير صالح.',native_import_failed:'تعذّر فتح الملف في البرنامج.',native_execution_failed:'تعذّر تنفيذ المهمة في البرنامج.',photo_execution_failed:'تعذر تشغيل محرك PhotoCraft على جهازك.',photo_execution_timeout:'تجاوزت المعالجة الوقت المحدد.',unsupported_operation:'العملية غير مدعومة في المحرك الحالي.',upload_failed:'تعذر رفع الملف. تحقق من الاتصال.',invalid_attachment:'نوع الملف غير مدعوم.',attachment_unavailable:'تعذر قراءة المرفق.',attachment_too_large:'الملف أكبر من الحد المسموح.',owner_not_configured:'لم يتم تفعيل حساب المالك بعد.',provider_not_configured:'لم يتم إعداد مفتاح Gemini بعد.',quota_exceeded:'تم بلوغ حصة Gemini المجانية. حاول لاحقًا.',access_denied:'هذا الحساب غير مصرح له.',authentication_required:'سجل الدخول مجددًا.'};const raw=String(e.message||'unknown_error');const code=/^[a-zA-Z0-9_.-]{1,100}$/.test(raw)?raw:(e.name==='TimeoutError'?'request_timeout':e.name==='TypeError'?'network_or_runtime_error':'unexpected_error');const detail=code+(Number.isInteger(e.status)?' · HTTP '+e.status:'');chat.messages.push({role:'assistant',text:tr('Request failed','تعذر تنفيذ الطلب')+' — '+(lang==='ar'?(errors[code]||'راجع رمز الخطأ'):'')+' ['+detail+']',error:true})}finally{store.set('history',history);busy=false;renderAttachment();document.querySelectorAll('.send').forEach(b=>b.disabled=false);status.remove();if(current===chat&&screen==='chat')renderChat()}}
 $('homeForm').onsubmit=e=>{e.preventDefault();submit('draft')};$('chatForm').onsubmit=e=>{e.preventDefault();submit('followup')};
 $('backChat').onclick=()=>show('home');$('navHome').onclick=()=>show('home');$('navChats').onclick=()=>show('history');$('navNew').onclick=newChat;$('start').onclick=newChat;$('navSettings').onclick=()=>show('settings');$('save').onclick=()=>toast(tr('Changes saved','تم حفظ التغييرات'));
 function sheet(title,options){$('sheetTitle').textContent=title;$('sheetOptions').replaceChildren();for(const o of options){const b=document.createElement(o.href?'a':'button');b.className='option';b.textContent=o.label;if(o.href){b.href=o.href}else{b.onclick=()=>{$('dialog').close();o.action()}}$('sheetOptions').append(b)}$('dialog').showModal()}
