@@ -1,5 +1,5 @@
-import { APPS } from './engine-discovery.js';
-import { nativeTools, validCall } from './native-tools.mjs';
+import { APPS } from './engine-discovery.js?v=20261211-2';
+import { nativeTools, validCall } from './native-tools.mjs?v=20261211-2';
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 100));
 async function until(read, deadline) {
