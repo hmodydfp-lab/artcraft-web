@@ -20,7 +20,7 @@ docker_root=$(sudo docker info --format '{{.DockerRootDir}}')
 avail=$(df -Pk "$docker_root" | awk 'END{print $4}')
 test "$avail" -ge 5242880 || { echo "Need 5 GiB free in Docker storage"; exit 1; }
 
-work=$(mktemp -d "$BASE/.native-build.XXXXXX")
+work=$(mktemp -d "$BASE/config/.native-build.XXXXXX")
 backup=$(mktemp -d "$BASE/config/native-backup.XXXXXX")
 started=0
 changed=0
