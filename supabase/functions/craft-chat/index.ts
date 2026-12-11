@@ -54,7 +54,10 @@ Deno.serve(async(req)=>{
  }
  const legacy = filename === undefined && body.attachment?.mime === "image/png" &&
    Array.isArray(body.capabilities) && body.capabilities.includes("photocraft.invert");
- const offered = legacy ? declarations("legacy.png").filter(tool => tool.name === "photocraft_invert") : body.nativeTools === 1 ? declarations(filename) : [];
+ const serverPhoto = requestedOrigin==="https://mazaji.duckdns.org" && typeof filename==="string" && /\.(heic|heif|jpe?g|webp)$/i.test(filename);
+ const routedFilename=serverPhoto?filename.replace(/\.[^.]+$/i,".png"):filename;
+ const offered = legacy ? declarations("legacy.png").filter(tool => tool.name === "photocraft_invert") : body.nativeTools === 1 ? declarations(routedFilename) : [];
+ if(body.nativeMetadataOnly===1 && !body.attachment)contents.at(-1).parts.push({text:"The file has not been sent to Gemini. Only filename and user request are available. Select a compatible native operation if requested; for content analysis without file bytes, explain that you cannot inspect the file. Do not invent its contents."});
  if (filename) contents.at(-1).parts.push({text: "Attachment filename: " + JSON.stringify(filename)});
  stage="gemini";
  const result=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
@@ -72,7 +75,7 @@ Deno.serve(async(req)=>{
  const data=await result.json();const calls=(data.candidates?.[0]?.content?.parts??[]).filter((p:any)=>p.functionCall).map((p:any)=>p.functionCall);if(calls.length){
    const call = calls[0];
    if(calls.length !== 1 || !offered.some(tool => tool.name === call.name) ||
-      !validCall(call, legacy ? "legacy.png" : filename)) return reply(400,{error:"unsupported_operation"});
+      !validCall(call, legacy ? "legacy.png" : routedFilename)) return reply(400,{error:"unsupported_operation"});
    return reply(200,{toolCall:{name:call.name,args:call.args ?? {}}});
  }const text=(data.candidates?.[0]?.content?.parts??[]).filter((p:any)=>typeof p.text==="string"&&!p.thought).map((p:any)=>p.text).join("\n");
  if(!text)return reply(502,{error:"empty_response"});
