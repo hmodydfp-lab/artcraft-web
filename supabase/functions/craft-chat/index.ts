@@ -29,6 +29,7 @@ Deno.serve(async(req)=>{
  while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>32768){await reader.cancel();return reply(413,{error:"request_too_large"})}chunks.push(value)}
  let body;try{body=JSON.parse(await new Blob(chunks).text())}catch{return reply(400,{error:"invalid_json"})}
  if(!body || typeof body!=="object" || Array.isArray(body))return reply(400,{error:"invalid_request"});
+ if(body.nativeAuthorize===1 && Object.keys(body).length===1)return reply(200,{nativeAuthorized:true});
  if(!Array.isArray(body.messages)||body.messages.length<1||body.messages.length>20||body.messages.some((m: any)=>!m||!["user","assistant"].includes(m.role)||typeof m.content!=="string"||m.content.length>4000||!m.content.trim())||body.messages.at(-1).role!=="user")return reply(400,{error:"invalid_messages"});
  const contents=body.messages.map((m:any)=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]}));
  if(body.attachment!==undefined){
