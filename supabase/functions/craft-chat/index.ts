@@ -1,10 +1,12 @@
 import { declarations, validCall } from "./native-tools.mjs";
 
-const origin="https://hmodydfp-lab.github.io";
+const allowedOrigins=new Set(["https://hmodydfp-lab.github.io","https://mazaji.duckdns.org"]);
 Deno.serve(async(req)=>{
+ const requestedOrigin=req.headers.get("origin");
+ const origin=requestedOrigin&&allowedOrigins.has(requestedOrigin)?requestedOrigin:"https://hmodydfp-lab.github.io";
  const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin"};
  const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers});
- if(req.headers.get("origin")&&req.headers.get("origin")!==origin)return reply(403,{error:"origin_denied"});
+ if(requestedOrigin&&!allowedOrigins.has(requestedOrigin))return reply(403,{error:"origin_denied"});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply(405,{error:"method_not_allowed"});
  let stage="auth"; const started=Date.now();
