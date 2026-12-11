@@ -93,7 +93,7 @@ async function submit(input){const value=$(input).value.trim()||(selectedFile?tr
  },token);
  if(data.toolCall){
   status.textContent=tr('Processing on your device…','جارٍ تنفيذ المهمة على جهازك…');
-  const {runNative}=await import('./native-runner.mjs').catch(()=>{throw Error('native_module_load_failed')});
+  const {runNative}=await import('./native-runner.mjs?v=20261211-2').catch(error=>{console.warn('Craft native module import failed',error);throw Error('native_module_load_failed')});
   const result=await runNative(data.toolCall,file,executePhoto);
   const id=crypto.randomUUID();
   fileResults.set(id,result);
